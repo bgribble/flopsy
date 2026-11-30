@@ -96,10 +96,11 @@ class Store:
                     all_store_attrs.append(attr)
 
         cls._store_merged_attrs = all_store_attrs
-        if not cls._store_sagas:
+        if '_store_sagas' not in cls.__dict__:
             cls._store_sagas = []
-        if not cls._store_reducers:
+        if '_store_reducers' not in cls.__dict__:
             cls._store_reducers = {}
+            cls._next_reducer_id = 1
 
         for attr in cls._store_merged_attrs:
             setter_action = f"SET_{attr.upper()}"
@@ -153,8 +154,10 @@ class Store:
                 all_sagas.extend([*base_cls._store_sagas])
 
         self._state_changes_pending = False
-        store_type._store_reducers = all_reducers
-        store_type._store_sagas = all_sagas
+        # reducers/sagas live on the defining class only -- never leak to
+        # parent/sibling classes through shared mutable defaults
+        self.__dict__['_store_reducers'] = all_reducers
+        self.__dict__['_store_sagas'] = list(all_sagas)
         Store._store_activity_timestamp = datetime.now()
 
         # STORE_INIT lets this new store get picked up
@@ -223,6 +226,7 @@ class Store:
         """
         Dispatch an action to update the store's state
         """
+        Store.log(f"dispatch: {action}")
         handlers = self._store_reducers.get(action.type_name, [])
         state_diff = {}
         for _, state_name, cb in handlers:
@@ -323,6 +327,9 @@ class Store:
         reducer_id = Store._next_reducer_id
         Store._next_reducer_id += 1
 
+        # ensure we mutate this class's own dict, not an inherited one
+        if '_store_reducers' not in cls.__dict__:
+            setattr(cls, '_store_reducers', {})
         handlers = cls._store_reducers.setdefault(action_name, [])
         reducer = getattr(cls, f"_{action_name}")
 
@@ -332,6 +339,8 @@ class Store:
 
     @classmethod
     def uninstall_reducer(cls, action_name: str, reducer_id: int) -> None:
+        if '_store_reducers' not in cls.__dict__:
+            return
         handlers = cls._store_reducers.setdefault(action_name, [])
         handlers[:] = [
             h for h in handlers
@@ -346,6 +355,8 @@ class Store:
         if not states:
             states = []
 
+        if '_store_sagas' not in cls.__dict__:
+            setattr(cls, '_store_sagas', [])
         cls._store_sagas.append((saga_id, saga, states, on_store_init))
 
         # if a saga is added dynamically -- as for the inspector -- need to

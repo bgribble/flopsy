@@ -153,15 +153,20 @@ class reducer:
         if '_next_reducer_id' not in self.owning_class.__dict__:
             self.owning_class._next_reducer_id = 1
         if '_store_reducers' not in self.owning_class.__dict__:
-            self.owning_class._store_reducers = {}
+            # write to the class's own dict so reducers for this class
+            # cannot leak into (or out of) parent/sibling classes
+            setattr(self.owning_class, '_store_reducers', {})
 
         if self.states is None:
-            self.states = self.owning_class.store_attrs
+            # copy so later mutations of store_attrs can't retarget this
+            # reducer, and two classes can't share one list
+            self.states = list(self.owning_class.store_attrs)
 
         if not self.states:
             return
 
-        handlers = owner._store_reducers.setdefault(self.action_name, [])
+        handlers = self.owning_class._store_reducers.setdefault(
+            self.action_name, [])
 
         reducer_id = self.owning_class._next_reducer_id
         self.owning_class._next_reducer_id += 1
