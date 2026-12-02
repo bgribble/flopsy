@@ -5,3 +5,9 @@ build-backend = "setuptools.build_meta"
 [tool.pytest.ini_options]
 testpaths = ["flopsy/test"]
 asyncio_mode = "auto"
+
+[tool.ty.src]
+exclude = ['examples']
+
+[tool.ty.rules]
+missing-attribute = "ignore"

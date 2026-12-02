@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from .saga import SagaMethod
     from .inspector.inspector import Inspector
 
-type StoreTaskAwaitable = None|asyncio.Task[None]|Future[Any]
+type StoreTaskAwaitable = asyncio.Task[None]|Future[Any]
 
 class Store:
     """
@@ -46,7 +46,7 @@ class Store:
     is provided and no "id" exists, "id" will be created.
     """
 
-    _store_registry: Dict[str, Dict[str, Store]] = {}
+    _store_registry: Dict[str, weakref.WeakValueDictionary[str, Store]] = {}
     _store_tasks: List[StoreTaskAwaitable]  = []
     _store_types: Dict[str, type] = {}
 
@@ -85,6 +85,7 @@ class Store:
         if "store_type" not in cls.__dict__:
             cls.store_type = cls.__name__
 
+        assert cls.store_type is not None
         Store._store_registry[cls.store_type] = weakref.WeakValueDictionary()
         if cls.store_type not in Store._store_types:
             Store._store_types[cls.store_type] = cls
@@ -136,6 +137,7 @@ class Store:
         setattr(self, id_attr, id_value)
 
         type_name = type(self).store_type
+        assert type_name is not None
         type_registry = Store._store_registry.get(type_name)
         if type_registry is None:
             type_registry = weakref.WeakValueDictionary()
@@ -154,6 +156,7 @@ class Store:
                 all_sagas.extend([*base_cls._store_sagas])
 
         self._state_changes_pending = False
+
         # reducers/sagas live on the defining class only -- never leak to
         # parent/sibling classes through shared mutable defaults
         self.__dict__['_store_reducers'] = all_reducers
@@ -226,7 +229,7 @@ class Store:
         """
         Dispatch an action to update the store's state
         """
-        Store.log(f"dispatch: {action}")
+        Store.log(f"dispatch: {self.store_id()} {action}")
         handlers = self._store_reducers.get(action.type_name, [])
         state_diff = {}
         for _, state_name, cb in handlers:
@@ -281,7 +284,7 @@ class Store:
         ]
 
         # launch the task, if needed
-        launched: StoreTaskAwaitable = None
+        launched: StoreTaskAwaitable | None = None
         if threading.get_ident() == Store._store_asyncio_thread:
             launched = asyncio.create_task(task)
         elif Store._store_asyncio_event_loop:
@@ -292,12 +295,19 @@ class Store:
             return
 
         # save the new task for later cleanup
-        Store._store_tasks.append(launched)
+        if launched is not None:
+            Store._store_tasks.append(launched)
 
     @staticmethod
     async def drain_tasks():
-        while(Store._store_tasks):
-            await Store._store_tasks[0]
+        while Store._store_tasks:
+            task = Store._store_tasks[0]
+            if task is not None:
+                if isinstance(task, asyncio.Task):
+                    await task
+                else:
+                    # concurrent.futures.Future from run_coroutine_threadsafe
+                    await asyncio.wrap_future(task)
 
             Store._store_tasks = [
                 t for t in Store._store_tasks

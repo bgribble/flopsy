@@ -45,18 +45,22 @@ class saga:
 
         # if no args to @reducer
         if len(args) == 1 and callable(args[0]):
-            self._assign_func(args[0])
+            self._assign_func(args[0])  # ty: ignore[invalid-argument-type]
         else:
             self.states = [str(a) for a in args]
 
     def __call__(self, *args, **kwargs):
+        # Called either at decoration time (with the function) or at runtime (with action, state_diff, previous)
         if len(args) == 1 and callable(args[0]):
-            self._assign_func(args[0])
+            # Decoration time: @saga or @saga(...)(func)
+            self._assign_func(args[0])  # type: ignore[arg-type]
             return self
-        else:
-            return self.func(*args, **kwargs)
+        # Runtime call: saga_instance(action, state_diff, previous)
+        if self.func is None:
+            raise RuntimeError("Saga not initialized with a function")
+        return self.func(*args, **kwargs)  # type: ignore[misc]
 
-    def _assign_func(self, func: SagaMethod):
+    def _assign_func(self, func: SagaMethod) -> None:
         self.func = func
         self.action_name = func.__name__.upper()
         self.method_name = '_' + self.action_name

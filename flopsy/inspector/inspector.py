@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# ty: ignore[unresolved-reference]
+# ty: ignore[import-not-found]
 """
 inspector.py -- state timeline and visualizer
 
@@ -8,10 +10,10 @@ import asyncio
 import ctypes
 import json
 import copy
-import OpenGL.GL as gl
-from sdl2 import *  # noqa
 from datetime import datetime
 from threading import Thread
+import OpenGL.GL as gl
+from sdl2 import *  # noqa
 from imgui_bundle import imgui
 from flopsy.action import Action
 from flopsy.store import Store
@@ -20,6 +22,7 @@ from imgui_bundle.python_backends.sdl2_backend import SDL2Renderer
 
 def json_default(obj):
     return str(obj)
+
 
 class Inspector(Thread):
     """
@@ -115,10 +118,9 @@ class Inspector(Thread):
                 if len(check_diff) > 0:
                     self.timeline.append([
                         datetime.now(),
-                        Action(store, "INCONSISTENT", None),
+                        Action(store, "INCONSISTENT", {}),
                         check_diff
                     ])
-        return None
 
     def store_listen(self):
         for store_type in Store.all_store_types():
@@ -133,6 +135,8 @@ class Inspector(Thread):
 
     def store_dispatch_change(self, store_type, store_id, attr, value):
         store = Store.find_store(store_type, store_id)
+        if store is None:
+            return
         action = Action(
             target=store,
             type_name=f"SET_{attr.upper()}",

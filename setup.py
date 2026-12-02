@@ -9,7 +9,10 @@ from setuptools import setup, find_packages
 import re
 version_path = Path(__file__).parent / "flopsy" / "__init__.py"
 with open(version_path, encoding="utf-8") as f:
-    VERSION = re.search(r'^__version__\s*=\s*["\']([^"\']+)["\']', f.read(), re.M).group(1)
+    match = re.search(r'^__version__\s*=\s*["\']([^"\']+)["\']', f.read(), re.M)
+    if not match:
+        raise RuntimeError("Cannot find version in flopsy/__init__.py")
+    VERSION = match.group(1)
 
 # Read the long description from README.md.
 readme_path = Path(__file__).parent / "README.md"

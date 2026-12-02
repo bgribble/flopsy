@@ -8,7 +8,7 @@ The default SET_ reducer will be used.
 """
 
 import inspect
-from typing import Callable, Awaitable, List, Dict, Any, Coroutine
+from typing import Callable, Awaitable, List, Dict, Any, Coroutine, Sequence
 
 from .store import Store
 from .action import Action
@@ -32,8 +32,9 @@ class mutates:
     IF newvalue is different from the old value
     """
 
-    def __init__(self, *states: str):
+    def __init__(self, *states: str, **kwargs: Any):
         self.states = states
+        self.kwargs = kwargs
         self.func_name = None
 
     async def _async_wrapper(
@@ -46,14 +47,14 @@ class mutates:
             action = f'SET_{state.upper()}'
             if new_value != prev_value:
                 await target.dispatch(
-                    target.action(action, value=new_value),
+                    target.action(action, value=new_value, **self.kwargs),
                     previous=prev_values
                 )
 
         return retval
 
     async def _async_completion_helper(
-        self, awaitables: List[Coroutine[Any, Any, Any]]
+        self, awaitables: Sequence[Coroutine[Any, Any, Any]]
     ) -> None:
         for a in awaitables:
             await a
@@ -67,7 +68,7 @@ class mutates:
             if new_value != prev_value:
                 update_awaitables.append(
                     target.dispatch(
-                        target.action(action, value=new_value),
+                        target.action(action, value=new_value, **self.kwargs),
                         previous=prev_values
                     )
                 )
@@ -131,6 +132,8 @@ class reducer:
             self._assign_func(args[0])
             return self
         else:
+            if self.func is None:
+                raise RuntimeError("Reducer not initialized with a function")
             return self.func(*args, **kwargs)
 
     def _assign_func(self, func: ReducerMethod):
