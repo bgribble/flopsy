@@ -5,6 +5,7 @@ When a type inherits from Store, an instance of that class is a
 store of state of that type. This means that in a running app there
 may be mAny stores of different types.
 """
+
 from __future__ import annotations
 import asyncio
 import inspect
@@ -12,7 +13,17 @@ import logging
 import threading
 import weakref
 from datetime import datetime
-from typing import Awaitable, Callable, Coroutine, Any, AsyncGenerator, AsyncIterator, Dict, List, TYPE_CHECKING
+from typing import (
+    Awaitable,
+    Callable,
+    Coroutine,
+    Any,
+    AsyncGenerator,
+    AsyncIterator,
+    Dict,
+    List,
+    TYPE_CHECKING,
+)
 from concurrent.futures import Future
 from .action import Action
 
@@ -21,7 +32,8 @@ if TYPE_CHECKING:
     from .saga import SagaMethod
     from .inspector.inspector import Inspector
 
-type StoreTaskAwaitable = asyncio.Task[None]|Future[Any]
+type StoreTaskAwaitable = asyncio.Task[None] | Future[Any]
+
 
 class Store:
     """
@@ -47,7 +59,7 @@ class Store:
     """
 
     _store_registry: Dict[str, weakref.WeakValueDictionary[str, Store]] = {}
-    _store_tasks: List[StoreTaskAwaitable]  = []
+    _store_tasks: List[StoreTaskAwaitable] = []
     _store_types: Dict[str, type] = {}
 
     _store_sagas: List[tuple] = []
@@ -66,7 +78,7 @@ class Store:
     _next_default_id = 1
 
     store_attrs: List[str] = []
-    store_type: str|None = None
+    store_type: str | None = None
 
     STORE_INIT = "STORE_INIT"
     STORE_DELETE = "STORE_DELETE"
@@ -79,27 +91,31 @@ class Store:
                 oldval = previous.get(attr, oldval)
             setattr(self, attr, newval)
             return (attr, oldval)
+
         return inner
 
     def __init_subclass__(cls):
-        if "store_type" not in cls.__dict__:
+        if (
+            "store_type" not in cls.__dict__
+            and getattr(cls, "store_type", None) is None
+        ):
             cls.store_type = cls.__name__
 
-        assert cls.store_type is not None
-        Store._store_registry[cls.store_type] = weakref.WeakValueDictionary()
-        if cls.store_type not in Store._store_types:
-            Store._store_types[cls.store_type] = cls
+        if cls.store_type is not None:
+            Store._store_registry[cls.store_type] = weakref.WeakValueDictionary()
+            if cls.store_type not in Store._store_types:
+                Store._store_types[cls.store_type] = cls
 
-        all_store_attrs = list(cls.__dict__.get('store_attrs', []))
+        all_store_attrs = list(cls.__dict__.get("store_attrs", []))
         for parent_cls in cls.mro():
-            if 'store_attrs' in parent_cls.__dict__:
-                for attr in parent_cls.__dict__['store_attrs']:
+            if "store_attrs" in parent_cls.__dict__:
+                for attr in parent_cls.__dict__["store_attrs"]:
                     all_store_attrs.append(attr)
 
         cls._store_merged_attrs = all_store_attrs
-        if '_store_sagas' not in cls.__dict__:
+        if "_store_sagas" not in cls.__dict__:
             cls._store_sagas = []
-        if '_store_reducers' not in cls.__dict__:
+        if "_store_reducers" not in cls.__dict__:
             cls._store_reducers = {}
             cls._next_reducer_id = 1
 
@@ -150,7 +166,7 @@ class Store:
         all_reducers = {}
         all_sagas = []
 
-        for base_cls in type(self).mro():
+        for base_cls in reversed(type(self).mro()):
             if issubclass(base_cls, Store):
                 all_reducers.update({**base_cls._store_reducers})
                 all_sagas.extend([*base_cls._store_sagas])
@@ -159,17 +175,13 @@ class Store:
 
         # reducers/sagas live on the defining class only -- never leak to
         # parent/sibling classes through shared mutable defaults
-        self.__dict__['_store_reducers'] = all_reducers
-        self.__dict__['_store_sagas'] = list(all_sagas)
+        self.__dict__["_store_reducers"] = all_reducers
+        self.__dict__["_store_sagas"] = list(all_sagas)
         Store._store_activity_timestamp = datetime.now()
 
         # STORE_INIT lets this new store get picked up
         # by the inspector
-        self._launch_task(
-            self.dispatch(
-                Action(self, Store.STORE_INIT, kwargs)
-            )
-        )
+        self._launch_task(self.dispatch(Action(self, Store.STORE_INIT, kwargs)))
 
     async def delete(self, **payload: Any) -> None:
         store_id = str(getattr(self, getattr(self, "store_id_attr", "id")))
@@ -183,12 +195,12 @@ class Store:
 
             await self.dispatch(
                 Action(
-                    self, Store.STORE_DELETE, {
-                        "state_diff": {
-                            k: (v, None) for k, v in self.state().items()
-                        },
-                        **payload
-                    }
+                    self,
+                    Store.STORE_DELETE,
+                    {
+                        "state_diff": {k: (v, None) for k, v in self.state().items()},
+                        **payload,
+                    },
                 )
             )
 
@@ -199,12 +211,9 @@ class Store:
     def action(self, action_label: str, **payload: Any) -> Action:
         return Action(self, action_label, payload)
 
-    def state(self, label: None|str = None) -> Any:
+    def state(self, label: None | str = None) -> Any:
         if not label:
-            return {
-                attr: getattr(self, attr)
-                for attr in self._store_merged_attrs
-            }
+            return {attr: getattr(self, attr) for attr in self._store_merged_attrs}
         return getattr(self, label)
 
     def description(self) -> str:
@@ -214,15 +223,18 @@ class Store:
         """
         return ""
 
-    async def dispatch_setter(self, param_name, newvalue) -> None:
+    async def dispatch_setter(self, param_name: str, newvalue) -> None:
         """
         Shortcut to set a state element to a value
         """
-        action = Action(
-            self,
-            f'SET_{param_name.upper()}',
-            dict(value=newvalue)
-        )
+        action = Action(self, f"SET_{param_name.upper()}", dict(value=newvalue))
+        await self.dispatch(action)
+
+    async def dispatch_action(self, action_type: str, **payload) -> None:
+        """
+        Shortcut to create and dispatch an action
+        """
+        action = Action(self, action_type, payload)
         await self.dispatch(action)
 
     async def dispatch(self, action, previous=None) -> None:
@@ -267,21 +279,13 @@ class Store:
             if state_filter and not set(state_filter) & changed_state_set:
                 continue
             callback_res = callback(self, action, state_diff, previous)
-            if (
-                inspect.isasyncgen(callback_res)
-                or inspect.isawaitable(callback_res)
-            ):
-                self._launch_task(
-                    self._run_saga(callback_res)
-                )
+            if inspect.isasyncgen(callback_res) or inspect.isawaitable(callback_res):
+                self._launch_task(self._run_saga(callback_res))
         Store._store_activity_timestamp = datetime.now()
 
     def _launch_task(self, task: Coroutine[Any, Any, Any]) -> None:
         # clean up completed tasks
-        Store._store_tasks = [
-            t for t in Store._store_tasks
-            if t and not t.done()
-        ]
+        Store._store_tasks = [t for t in Store._store_tasks if t and not t.done()]
 
         # launch the task, if needed
         launched: StoreTaskAwaitable | None = None
@@ -309,11 +313,7 @@ class Store:
                     # concurrent.futures.Future from run_coroutine_threadsafe
                     await asyncio.wrap_future(task)
 
-            Store._store_tasks = [
-                t for t in Store._store_tasks
-                if t and not t.done()
-            ]
-
+            Store._store_tasks = [t for t in Store._store_tasks if t and not t.done()]
 
     async def _run_saga(self, saga: Any) -> None:
         try:
@@ -327,6 +327,7 @@ class Store:
                     await action.target.dispatch(action)
         except Exception as e:  # noqa
             import traceback
+
             Store.log(f"Exception in saga {saga}: {e}")
             for l in traceback.format_exception(e):
                 Store.log(l)
@@ -338,8 +339,8 @@ class Store:
         Store._next_reducer_id += 1
 
         # ensure we mutate this class's own dict, not an inherited one
-        if '_store_reducers' not in cls.__dict__:
-            setattr(cls, '_store_reducers', {})
+        if "_store_reducers" not in cls.__dict__:
+            setattr(cls, "_store_reducers", {})
         handlers = cls._store_reducers.setdefault(action_name, [])
         reducer = getattr(cls, f"_{action_name}")
 
@@ -349,24 +350,26 @@ class Store:
 
     @classmethod
     def uninstall_reducer(cls, action_name: str, reducer_id: int) -> None:
-        if '_store_reducers' not in cls.__dict__:
+        if "_store_reducers" not in cls.__dict__:
             return
         handlers = cls._store_reducers.setdefault(action_name, [])
-        handlers[:] = [
-            h for h in handlers
-            if h[0] != reducer_id
-        ]
+        handlers[:] = [h for h in handlers if h[0] != reducer_id]
 
     @classmethod
-    def install_saga(cls, saga: SagaMethod, states: None | List[str]=None, on_store_init: bool=False):
+    def install_saga(
+        cls,
+        saga: SagaMethod,
+        states: None | List[str] = None,
+        on_store_init: bool = False,
+    ):
         saga_id = Store._next_saga_id
         Store._next_saga_id += 1
 
         if not states:
             states = []
 
-        if '_store_sagas' not in cls.__dict__:
-            setattr(cls, '_store_sagas', [])
+        if "_store_sagas" not in cls.__dict__:
+            setattr(cls, "_store_sagas", [])
         cls._store_sagas.append((saga_id, saga, states, on_store_init))
 
         # if a saga is added dynamically -- as for the inspector -- need to
@@ -376,18 +379,15 @@ class Store:
 
         type_registry = Store._store_registry[cls.store_type]
         for _, store_obj in type_registry.items():
-            store_obj._store_sagas.append(
-                (saga_id, saga, states, on_store_init)
-            )
+            if type(store_obj) == cls:
+                continue
+            store_obj._store_sagas.append((saga_id, saga, states, on_store_init))
 
         return saga_id
 
     @classmethod
     def uninstall_saga(cls, saga_id: int) -> None:
-        cls._store_sagas = [
-            h for h in cls._store_sagas
-            if h[0] != saga_id
-        ]
+        cls._store_sagas = [h for h in cls._store_sagas if h[0] != saga_id]
 
     @classmethod
     def last_activity_time(cls) -> datetime:
@@ -414,14 +414,15 @@ class Store:
         return complete_state
 
     @staticmethod
-    def find_store(store_type: str, store_id: str|None=None) -> Store|None:
+    def find_store(store_type: str, store_id: str | None = None) -> Store | None:
         if store_id is None:
-            store_type, store_id = store_type.split(':')
+            store_type, store_id = store_type.split(":")
         return Store._store_registry.get(store_type, {}).get(store_id, None)
 
     @staticmethod
     def show_inspector(event_loop=None) -> Inspector:
         from .inspector.inspector import Inspector
+
         inspector = Inspector(
             event_loop=event_loop,
         )
@@ -445,7 +446,7 @@ class Store:
         Store._store_registry = {}
 
 
-class SyncedStore (Store):
+class SyncedStore(Store):
     """
     A type of store with convenience actions for syncing
     with a remote source of truth.
@@ -460,10 +461,11 @@ class SyncedStore (Store):
     action is a SYNC_* one, you know you are receiving
     a state update so you don't need to push it.
     """
+
     def __init_subclass__(cls):
         super().__init_subclass__()
 
-        if not hasattr(cls, 'store_attrs'):
+        if not hasattr(cls, "store_attrs"):
             return
 
         for attr in cls.store_attrs:

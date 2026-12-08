@@ -6,6 +6,7 @@ inspector.py -- state timeline and visualizer
 
 Copyright (c) 2022-2024 Bill Gribble <grib@billgribble.com>
 """
+
 import asyncio
 import ctypes
 import json
@@ -36,11 +37,9 @@ class Inspector(Thread):
     Or you can integrate it into an existing imgui app
     by creating an Inspector and calling render()
     """
+
     def __init__(
-        self, *,
-        title="Flopsy inspector",
-        event_loop=None,
-        width=800, height=600
+        self, *, title="Flopsy inspector", event_loop=None, width=800, height=600
     ):
         super().__init__()
         self.window_name = title
@@ -90,13 +89,9 @@ class Inspector(Thread):
         Add an action and state diff to the inspector timeline
         """
         if action not in [t[1] for t in self.timeline]:
-            self.timeline.append([
-                datetime.now(),
-                action,
-                state_diff
-            ])
+            self.timeline.append([datetime.now(), action, state_diff])
             store_items = self.current_store.setdefault(store.store_type, {})
-            store_item_content = store_items.setdefault(store.id, {})
+            store_item_content = store_items.setdefault(str(store.id), {})
 
             if self.timeline_item_selected is None:
                 for state_key, values in state_diff.items():
@@ -111,16 +106,15 @@ class Inspector(Thread):
                         if k not in (previous or {})
                     },
                     {
-                        k: v for k, v in store_item_content.items()
+                        k: v
+                        for k, v in store_item_content.items()
                         if k not in (previous or {})
-                    }
+                    },
                 )
                 if len(check_diff) > 0:
-                    self.timeline.append([
-                        datetime.now(),
-                        Action(store, "INCONSISTENT", {}),
-                        check_diff
-                    ])
+                    self.timeline.append(
+                        [datetime.now(), Action(store, "INCONSISTENT", {}), check_diff]
+                    )
 
     def store_listen(self):
         for store_type in Store.all_store_types():
@@ -138,9 +132,7 @@ class Inspector(Thread):
         if store is None:
             return
         action = Action(
-            target=store,
-            type_name=f"SET_{attr.upper()}",
-            payload=dict(value=value)
+            target=store, type_name=f"SET_{attr.upper()}", payload=dict(value=value)
         )
         asyncio.run_coroutine_threadsafe(action.dispatch(), self.event_loop)
 
@@ -222,15 +214,13 @@ class Inspector(Thread):
         ########################################
         # timeline
         halfwidth = imgui.get_window_width() * 0.5
-        imgui.begin_child(
-            "Timeline", [halfwidth, 0], True
-        )
+        imgui.begin_child("Timeline", [halfwidth, 0], True)
         items = [
             (
                 f"{ts.strftime('%H:%M:%S.%f')[:-3]} {action.type_name}",
                 action.target,
                 action.payload,
-                state_diff
+                state_diff,
             )
             for ts, action, state_diff in sorted(self.timeline, key=lambda i: i[0])
         ]
@@ -268,9 +258,7 @@ class Inspector(Thread):
         ########################################
         # store
         imgui.same_line()
-        imgui.begin_child(
-            "Store", [halfwidth, 0], True
-        )
+        imgui.begin_child("Store", [halfwidth, 0], True)
 
         if self.timeline_item_selected is not None:
             ts = self.timeline[self.timeline_item_selected][0]
@@ -296,21 +284,18 @@ class Inspector(Thread):
                             imgui.same_line()
                             item_id = f"{store_type}:{obj_id}:{store_attr}"
                             if self.store_item_selected == item_id:
-                                imgui.push_item_width(
-                                    0.5 * imgui.get_window_width()
-                                )
-                                _, self.store_item_selected_value = (
-                                    imgui.input_text(
-                                        "##store_edit_input",
-                                        self.store_item_selected_value
-                                    )
+                                imgui.push_item_width(0.5 * imgui.get_window_width())
+                                _, self.store_item_selected_value = imgui.input_text(
+                                    "##store_edit_input", self.store_item_selected_value
                                 )
                                 imgui.pop_item_width()
                                 imgui.same_line()
                                 if imgui.button("Change"):
                                     self.store_dispatch_change(
-                                        store_type, obj_id, store_attr,
-                                        self.store_item_selected_value
+                                        store_type,
+                                        obj_id,
+                                        store_attr,
+                                        self.store_item_selected_value,
                                     )
                                     self.store_item_selected = None
                             else:
@@ -346,7 +331,9 @@ class Inspector(Thread):
         SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1)
         SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1)
         SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 8)
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG)
+        SDL_GL_SetAttribute(
+            SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG
+        )
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4)
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1)
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE)
@@ -355,7 +342,7 @@ class Inspector(Thread):
         SDL_SetHint(SDL_HINT_VIDEO_HIGHDPI_DISABLED, b"1")
         SDL_SetHint(SDL_HINT_VIDEODRIVER, b"wayland,x11")
         SDL_SetHint(SDL_HINT_VIDEO_X11_FORCE_EGL, b"1")
-        SDL_SetHint(SDL_HINT_APP_NAME, name.encode('utf-8'))
+        SDL_SetHint(SDL_HINT_APP_NAME, name.encode("utf-8"))
 
         window = SDL_CreateWindow(
             name.encode("utf-8"),
@@ -384,7 +371,8 @@ class Inspector(Thread):
         SDL_GL_MakeCurrent(window, gl_context)
         if SDL_GL_SetSwapInterval(1) < 0:
             Store.log(
-                "[sdl2] Error: Unable to set VSync! SDL Error: " + SDL_GetError().decode("utf-8")
+                "[sdl2] Error: Unable to set VSync! SDL Error: "
+                + SDL_GetError().decode("utf-8")
             )
             return None, None
         return window, gl_context
@@ -393,7 +381,9 @@ class Inspector(Thread):
         # set up the window and renderer context
         ctx = imgui.create_context()
         imgui.set_current_context(ctx)
-        window, gl_context = self.create_sdl2_window(self.window_name, self.window_width, self.window_height)
+        window, gl_context = self.create_sdl2_window(
+            self.window_name, self.window_width, self.window_height
+        )
         self.window = window
         impl = SDL2Renderer(window)
 

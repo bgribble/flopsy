@@ -44,11 +44,11 @@ class mutates:
         for state in self.states:
             new_value = getattr(target, state)
             prev_value = prev_values.get(state, None)
-            action = f'SET_{state.upper()}'
+            action = f"SET_{state.upper()}"
             if new_value != prev_value:
                 await target.dispatch(
                     target.action(action, value=new_value, **self.kwargs),
-                    previous=prev_values
+                    previous=prev_values,
                 )
 
         return retval
@@ -59,30 +59,27 @@ class mutates:
         for a in awaitables:
             await a
 
-    def _sync_wrapper(self, target: Store, prev_values: Dict[str, Any], retval: Any) -> Any:
+    def _sync_wrapper(
+        self, target: Store, prev_values: Dict[str, Any], retval: Any
+    ) -> Any:
         update_awaitables = []
         for state in self.states:
             new_value = getattr(target, state)
             prev_value = prev_values.get(state, None)
-            action = f'SET_{state.upper()}'
+            action = f"SET_{state.upper()}"
             if new_value != prev_value:
                 update_awaitables.append(
                     target.dispatch(
                         target.action(action, value=new_value, **self.kwargs),
-                        previous=prev_values
+                        previous=prev_values,
                     )
                 )
-        target._launch_task(
-            self._async_completion_helper(update_awaitables)
-        )
+        target._launch_task(self._async_completion_helper(update_awaitables))
         return retval
 
     def __call__(self, func: Callable[..., Any]):
         def wrapper(instance, *args, **kwargs):
-            prev_states = {
-                s: getattr(instance, s)
-                for s in self.states
-            }
+            prev_states = {s: getattr(instance, s) for s in self.states}
             self.func_name = func.__name__
             retval = func(instance, *args, **kwargs)
             if inspect.isawaitable(retval):
@@ -95,6 +92,7 @@ class mutates:
                 finally:
                     instance._state_changes_pending = False
             return retval
+
         return wrapper
 
 
@@ -114,12 +112,13 @@ class reducer:
     if the reducer has args, they are interpreted as the
     state elements that this reducer affects.
     """
+
     def __init__(self, *args: ReducerMethod | str):
-        self.owning_class: Store|None = None
-        self.func: ReducerMethod|None = None
-        self.states: List[str]|None = None
-        self.action_name: str|None = None
-        self.method_name: str|None = None
+        self.owning_class: Store | None = None
+        self.func: ReducerMethod | None = None
+        self.states: List[str] | None = None
+        self.action_name: str | None = None
+        self.method_name: str | None = None
 
         # if no args to @reducer
         if len(args) == 1 and callable(args[0]):
@@ -139,7 +138,7 @@ class reducer:
     def _assign_func(self, func: ReducerMethod):
         self.func = func
         self.action_name = func.__name__.upper()
-        self.method_name = '_' + self.action_name
+        self.method_name = "_" + self.action_name
 
     # __set_name__ gets called because @reducer is a "descriptor",
     # at the right time in the init process
@@ -153,12 +152,12 @@ class reducer:
         setattr(owner, self.action_name, self.action_name)
 
         # ... but sometimes it's not exactly the right time
-        if '_next_reducer_id' not in self.owning_class.__dict__:
+        if "_next_reducer_id" not in self.owning_class.__dict__:
             self.owning_class._next_reducer_id = 1
-        if '_store_reducers' not in self.owning_class.__dict__:
+        if "_store_reducers" not in self.owning_class.__dict__:
             # write to the class's own dict so reducers for this class
             # cannot leak into (or out of) parent/sibling classes
-            setattr(self.owning_class, '_store_reducers', {})
+            setattr(self.owning_class, "_store_reducers", {})
 
         if self.states is None:
             # copy so later mutations of store_attrs can't retarget this
@@ -168,8 +167,7 @@ class reducer:
         if not self.states:
             return
 
-        handlers = self.owning_class._store_reducers.setdefault(
-            self.action_name, [])
+        handlers = self.owning_class._store_reducers.setdefault(self.action_name, [])
 
         reducer_id = self.owning_class._next_reducer_id
         self.owning_class._next_reducer_id += 1
