@@ -153,7 +153,7 @@ class Inspector(Thread):
         for p in range(last_position, new_position, incr):
             store = self.timeline[p][1].target
             store_items = self.current_store.setdefault(store.store_type, {})
-            store_item_content = store_items.setdefault(store.id, {})
+            store_item_content = store_items.setdefault(str(store.id), {})
             for state_key, values in self.timeline[p][2].items():
                 new_value = values[1] if incr > 0 else values[0]
                 store_item_content[state_key] = new_value
@@ -272,14 +272,17 @@ class Inspector(Thread):
         for store_type, store_objmap in self.current_store.items():
             if not store_objmap:
                 continue
+            imgui.push_id(f"store_type_{store_type}")
             if imgui.tree_node(store_type):
                 for obj_id, obj_store in store_objmap.items():
+                    imgui.push_id(f"store_{store_type}_{obj_id}")
                     store_object = Store.find_store(store_type, obj_id)
                     obj_node_name = f"{obj_id}"
                     if store_object and (desc := store_object.description()):
                         obj_node_name += f" ({desc})"
                     if imgui.tree_node(obj_node_name):
                         for store_attr, store_value in obj_store.items():
+                            imgui.push_id(f"{store_attr}")
                             imgui.text(f"{store_attr}:")
                             imgui.same_line()
                             item_id = f"{store_type}:{obj_id}:{store_attr}"
@@ -303,9 +306,11 @@ class Inspector(Thread):
                                 if selected:
                                     self.store_item_selected = item_id
                                     self.store_item_selected_value = str(store_value)
-
+                            imgui.pop_id()
                         imgui.tree_pop()
+                    imgui.pop_id()
                 imgui.tree_pop()
+            imgui.pop_id()
         imgui.end_child()
         imgui.end_child()
         self.window_width, self.window_height = imgui.get_window_size()

@@ -179,8 +179,10 @@ class Store:
         self.__dict__["_store_sagas"] = list(all_sagas)
         Store._store_activity_timestamp = datetime.now()
 
-        # STORE_INIT lets this new store get picked up
-        # by the inspector
+        # STORE_INIT notifies of a new store. It may run a bit later
+        # so we have an Event set up to allow callers to wait on it.
+        self._store_init_complete = False
+        self._store_init_event = asyncio.Event()
         self._launch_task(self.dispatch(Action(self, Store.STORE_INIT, kwargs)))
 
     async def delete(self, **payload: Any) -> None:
@@ -223,6 +225,12 @@ class Store:
         """
         return ""
 
+    async def store_initialized(self):
+        if self._store_init_complete:
+            return True
+        else:
+            await self._store_init_event.wait()
+
     async def dispatch_setter(self, param_name: str, newvalue) -> None:
         """
         Shortcut to set a state element to a value
@@ -241,7 +249,10 @@ class Store:
         """
         Dispatch an action to update the store's state
         """
-        Store.log(f"dispatch: {self.store_id()} {action}")
+        if not self._store_init_complete and action.type_name != Store.STORE_INIT:
+            await self.store_initialized()
+        Store.log(f"dispatch: {self.store_id()} {action.type_name} {action.payload}")
+
         handlers = self._store_reducers.get(action.type_name, [])
         state_diff = {}
         for _, state_name, cb in handlers:
@@ -282,6 +293,10 @@ class Store:
             if inspect.isasyncgen(callback_res) or inspect.isawaitable(callback_res):
                 self._launch_task(self._run_saga(callback_res))
         Store._store_activity_timestamp = datetime.now()
+
+        if action.type_name == Store.STORE_INIT:
+            self._store_init_complete = True
+            self._store_init_event.set()
 
     def _launch_task(self, task: Coroutine[Any, Any, Any]) -> None:
         # clean up completed tasks
