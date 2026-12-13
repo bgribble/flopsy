@@ -94,10 +94,16 @@ class Inspector(Thread):
             store_item_content = store_items.setdefault(str(store.id), {})
 
             if self.timeline_item_selected is None:
-                for state_key, values in state_diff.items():
-                    store_item_content[state_key] = values[1]
+                if action.type_name == Store.STORE_DELETE:
+                    del store_items[str(store.id)]
+                else:
+                    for state_key, values in state_diff.items():
+                        store_item_content[state_key] = values[1]
 
-            if not store._state_changes_pending:
+            if (
+                not store._state_changes_pending
+                and action.type_name != Store.STORE_DELETE
+            ):
                 # check for state consistency
                 check_diff = self._state_diff(
                     {
@@ -151,12 +157,17 @@ class Inspector(Thread):
             incr = -1
 
         for p in range(last_position, new_position, incr):
-            store = self.timeline[p][1].target
+            action = self.timeline[p][1]
+            store = action.target
             store_items = self.current_store.setdefault(store.store_type, {})
             store_item_content = store_items.setdefault(str(store.id), {})
-            for state_key, values in self.timeline[p][2].items():
-                new_value = values[1] if incr > 0 else values[0]
-                store_item_content[state_key] = new_value
+
+            if incr > 0 and action.type_name == Store.STORE_DELETE:
+                del store_items[str(store.id)]
+            else:
+                for state_key, values in self.timeline[p][2].items():
+                    new_value = values[1] if incr > 0 else values[0]
+                    store_item_content[state_key] = new_value
 
     def render(self):
         """
