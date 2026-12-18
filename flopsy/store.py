@@ -167,9 +167,12 @@ class Store:
         all_sagas = []
 
         for base_cls in reversed(type(self).mro()):
+            installed_saga_ids = [s[0] for s in all_sagas]
             if issubclass(base_cls, Store):
                 all_reducers.update({**base_cls._store_reducers})
-                all_sagas.extend([*base_cls._store_sagas])
+                all_sagas.extend(
+                    [s for s in base_cls._store_sagas if s[0] not in installed_saga_ids]
+                )
 
         self._state_changes_pending = False
 
@@ -385,6 +388,7 @@ class Store:
 
         if "_store_sagas" not in cls.__dict__:
             setattr(cls, "_store_sagas", [])
+
         cls._store_sagas.append((saga_id, saga, states, on_store_init))
 
         # if a saga is added dynamically -- as for the inspector -- need to
@@ -395,6 +399,8 @@ class Store:
         type_registry = Store._store_registry[cls.store_type]
         for _, store_obj in type_registry.items():
             if type(store_obj) == cls:
+                continue
+            if saga_id in [s[0] for s in store_obj._store_sagas]:
                 continue
             store_obj._store_sagas.append((saga_id, saga, states, on_store_init))
 

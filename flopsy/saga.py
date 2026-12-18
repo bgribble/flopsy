@@ -8,13 +8,25 @@ indefinitely, similar to RxJS "epics"
 """
 
 from __future__ import annotations
-from typing import Callable, Awaitable, List, Dict, AsyncIterator, AsyncGenerator, Any, TYPE_CHECKING
+from typing import (
+    Callable,
+    Awaitable,
+    List,
+    Dict,
+    AsyncIterator,
+    AsyncGenerator,
+    Any,
+    TYPE_CHECKING,
+)
 from .action import Action
 
 if TYPE_CHECKING:
     from .store import Store
 
-type SagaMethod = Callable[[Action, Dict[str, Any], Dict[str, Any]], AsyncGenerator[Action]]
+type SagaMethod = Callable[
+    [Action, Dict[str, Any], Dict[str, Any]], AsyncGenerator[Action]
+]
+
 
 class saga:
     """
@@ -35,12 +47,13 @@ class saga:
     be run after an action that affects the named state items. If
     there are no args it will get run after any action.
     """
+
     def __init__(self, *args: SagaMethod | str, **kwargs: Any):
-        self.owning_class: Store|None = None
-        self.func: SagaMethod|None = None
-        self.states: List[str]|None = None
-        self.action_name: str|None = None
-        self.method_name: str|None = None
+        self.owning_class: Store | None = None
+        self.func: SagaMethod | None = None
+        self.states: List[str] | None = None
+        self.action_name: str | None = None
+        self.method_name: str | None = None
         self.on_store_init: bool = kwargs.get("on_init", False)
 
         # if no args to @reducer
@@ -63,7 +76,7 @@ class saga:
     def _assign_func(self, func: SagaMethod) -> None:
         self.func = func
         self.action_name = func.__name__.upper()
-        self.method_name = '_' + self.action_name
+        self.method_name = "_" + self.action_name
 
     # __set_name__ gets called because @saga is a "descriptor",
     # at the right time in the init process.
@@ -80,14 +93,13 @@ class saga:
         # __set_name__ is called before the parent
         # __init_subclass__ so these class attributes might not
         # be defined yet
-        if '_next_saga_id' not in self.owning_class.__dict__:
-            self.owning_class._next_saga_id = 1
-        if '_store_sagas' not in self.owning_class.__dict__:
+        if "_store_sagas" not in self.owning_class.__dict__:
             self.owning_class._store_sagas = []
 
-        saga_id = self.owning_class._next_saga_id
-        self.owning_class._next_saga_id += 1
+        saga_id = Store._next_saga_id
+        Store._next_saga_id += 1
         saga_handler: SagaMethod = self
 
-        self.owning_class._store_sagas.append((saga_id, self, self.states, self.on_store_init))
-
+        self.owning_class._store_sagas.append(
+            (saga_id, self, self.states, self.on_store_init)
+        )
