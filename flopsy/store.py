@@ -254,7 +254,6 @@ class Store:
         """
         if not self._store_init_complete and action.type_name != Store.STORE_INIT:
             await self.store_initialized()
-        Store.log(f"dispatch: {self.store_id()} {action.type_name} {action.payload}")
 
         handlers = self._store_reducers.get(action.type_name, [])
         state_diff = {}
