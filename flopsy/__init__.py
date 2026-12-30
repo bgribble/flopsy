@@ -1,4 +1,4 @@
-__version__ = "0.0.7"
+__version__ = "0.0.8"
 
 from .action import Action
 from .store import Store
@@ -13,5 +13,6 @@ __all__ = ["Action", "Store", "mutates", "reducer", "saga", "Inspector"]
 def __getattr__(name):
     if name == "Inspector":
         from .inspector.inspector import Inspector
+
         return Inspector
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
